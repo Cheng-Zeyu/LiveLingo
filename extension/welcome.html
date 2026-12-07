@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Welcome to LiveLingo</title>
+<style>
+ body{font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#1f2430;max-width:640px;margin:48px auto;padding:0 20px}
+ h1{display:flex;align-items:center;gap:10px} .box{background:#f5f7fb;border:1px solid #e1e6ef;border-radius:12px;padding:16px 20px}
+ button{font:600 15px inherit;font-family:inherit;border:0;border-radius:10px;padding:11px 18px;cursor:pointer;margin:6px 8px 0 0}
+ .primary{background:#2f6fed;color:#fff}.secondary{background:#eceff4;color:#1f2430} #done{color:#157a35;font-weight:600;display:none}
+</style></head>
+<body>
+<h1><img src="icons/icon48.png" width="40" height="40" alt="">Welcome to LiveLingo</h1>
+<div class="box">
+ <p><b>How your data is used.</b> When <i>you</i> translate a page, LiveLingo sends that page's visible text, and text it reads from images, to the translation engine you choose:</p>
+ <ul>
+  <li><b>Google Translate (online):</b> text is sent to Google (translate.googleapis.com) to be translated.</li>
+  <li><b>Chrome built-in (on-device):</b> nothing leaves your computer. Requires Chrome 138 or newer.</li>
+ </ul>
+ <p>Images are processed locally. LiveLingo has no server and collects nothing. <a href="https://github.com/" id="privacy" target="_blank">Privacy policy</a></p>
+</div>
+<p>
+ <button class="primary" id="google">Agree &amp; use Google Translate</button>
+ <button class="secondary" id="builtin">Use on-device translation only</button>
+</p>
+<p id="done">All set. Click the LiveLingo icon on any page to translate it. You can close this tab.</p>
+<script src="welcome.js"></script>
+</body></html>

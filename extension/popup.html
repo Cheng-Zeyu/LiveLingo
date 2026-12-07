@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <img src="icons/icon32.png" alt="" width="22" height="22">
+    <h1>LiveLingo</h1>
+    <span id="state" class="badge">Off</span>
+  </header>
+
+  <section class="langs">
+    <label>From
+      <select id="sourceLang"><option value="auto">Detect language</option></select>
+    </label>
+    <button id="swap" title="Swap languages" aria-label="Swap languages">⇄</button>
+    <label>To
+      <select id="targetLang"></select>
+    </label>
+  </section>
+
+  <button id="go" class="primary">Translate page</button>
+
+  <section class="opts">
+    <label class="row"><input type="checkbox" id="translateImages"> <span>Translate text in images <small>(OCR)</small></span></label>
+    <label class="row"><input type="checkbox" id="live"> <span>Live mode <small>— keep translating new &amp; changing content</small></span></label>
+    <label class="row"><input type="checkbox" id="translateAttributes"> <span>Dropdowns, buttons, placeholders &amp; tooltips</span></label>
+    <label class="row"><input type="checkbox" id="autoSite"> <span>Always translate <b id="host">this site</b></span></label>
+    <label class="row"><input type="checkbox" id="alwaysTranslate"> <span>Always translate every site</span></label>
+    <label class="row engine">Engine
+      <select id="engine">
+        <option value="google">Google Translate (online)</option>
+        <option value="builtin">Chrome built-in (on-device, Chrome 138+)</option>
+      </select>
+    </label>
+  </section>
+
+  <footer>
+    <span id="msg"></span>
+    <span class="kbd">Alt+T toggles</span>
+  </footer>
+  <script src="languages.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
