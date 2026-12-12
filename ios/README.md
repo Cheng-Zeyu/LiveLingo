@@ -33,6 +33,7 @@ Edit the shared code in `extension/`, then run `./ios/build-ios.sh` again and pr
 
 ## Troubleshooting
 
+- **`unable to find utility "safari-web-extension-converter"`:** your Mac is using the Command Line Tools instead of Xcode. Install Xcode from the App Store if needed, open it once, then run `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer` and run the build script again.
 - **Swift concurrency errors on build:** set **Swift Language Version** to **Swift 5** in the extension target's Build Settings.
 - **LiveLingo isn't listed under Safari › Extensions:** open the LiveLingo app once, then check again.
 - **Pages translate but pictures don't:** check that **All Websites** is set to **Allow**. Pictures smaller than about 80 × 24 points and SVG drawings are skipped.

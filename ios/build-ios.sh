@@ -31,10 +31,29 @@ json.dump(m, open(path, "w"), indent=2, ensure_ascii=False)
 PY
 
 echo "› Generating the Xcode project"
-if xcrun --find safari-web-extension-packager >/dev/null 2>&1; then
-  TOOL=safari-web-extension-packager
-else
-  TOOL=safari-web-extension-converter
+# The converter ships inside Xcode.app, not the Command Line Tools. If xcode-select points at the
+# Command Line Tools, use an installed Xcode for this script only.
+find_tool() {
+  for t in safari-web-extension-packager safari-web-extension-converter; do
+    if xcrun --find "$t" >/dev/null 2>&1; then echo "$t"; return 0; fi
+  done
+  return 1
+}
+if ! TOOL="$(find_tool)"; then
+  for app in /Applications/Xcode.app /Applications/Xcode*.app "$HOME"/Applications/Xcode*.app; do
+    if [ -d "$app/Contents/Developer" ]; then
+      export DEVELOPER_DIR="$app/Contents/Developer"
+      if TOOL="$(find_tool)"; then echo "  (using $app)"; break; fi
+    fi
+  done
+fi
+if [ -z "${TOOL:-}" ]; then
+  echo "Could not find Apple's Safari extension converter." >&2
+  echo "It comes with the full Xcode app (not just the Command Line Tools):" >&2
+  echo "  1. Install Xcode from the Mac App Store, open it once and accept the license." >&2
+  echo "  2. Run: sudo xcode-select -s /Applications/Xcode.app/Contents/Developer" >&2
+  echo "  3. Run this script again." >&2
+  exit 1
 fi
 xcrun "$TOOL" "$EXT" \
   --project-location "$OUT" \
