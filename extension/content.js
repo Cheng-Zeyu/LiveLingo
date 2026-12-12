@@ -39,6 +39,32 @@
 
   const meaningful = s => /\p{L}/u.test(s);
 
+  // Only the visible label of button-like inputs may be translated. The value of any field the
+  // user can type in or choose from (text inputs, textareas, selects, options) must never change.
+  const isButtonInput = el => el && el.tagName === 'INPUT' && /^(button|submit|reset)$/i.test(el.type);
+
+  // Remember what the user typed, so pages that echo it elsewhere (live previews, chips,
+  // "Hello, <name>" greetings, character counters) don't get it translated either.
+  const typed = new Set();
+  function rememberTyped(e) {
+    const el = e.target;
+    let v = '';
+    if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) v = el.value;
+    else if (el && el.isContentEditable) v = el.innerText;
+    for (const part of String(v || '').split(/\n+/)) {
+      const t = part.trim();
+      if (t) typed.add(t);
+    }
+    if (typed.size > 500) typed.delete(typed.values().next().value);
+  }
+  document.addEventListener('input', rememberTyped, true);
+  document.addEventListener('change', rememberTyped, true);
+  const isTyped = core => {
+    if (typed.has(core)) return true;
+    for (const t of typed) if (t.length >= 4 && t.length >= core.length * 0.3 && core.includes(t)) return true;
+    return false;
+  };
+
   function skipElement(el) {
     for (let e = el; e && e.nodeType === 1; e = e.parentElement) {
       if (SKIP_TAGS.has(e.tagName)) return true;
@@ -113,6 +139,7 @@
       if (src == null) continue;
       const core = src.trim();
       if (!core || !meaningful(core)) continue;
+      if (isTyped(core)) continue;                       // the user's own words stay as typed
       it.src = src; it.core = core;
       if (!unique.has(core)) unique.set(core, []);
       unique.get(core).push(it);
@@ -144,6 +171,7 @@
 
   function sourceOfAttr(el, name) {
     if (!el.isConnected) return null;
+    if (name === 'value' && !isButtonInput(el)) return null;
     const cur = name === 'value' ? el.value : el.getAttribute(name);
     if (cur == null) return null;
     const rec = attrInfo.get(el)?.[name];
@@ -165,6 +193,7 @@
 
   function applyAttr(el, name, src, translated) {
     if (!el.isConnected) return;
+    if (name === 'value' && !isButtonInput(el)) return;
     const shown = translated.trim();
     let rec = attrInfo.get(el);
     if (!rec) { rec = {}; attrInfo.set(el, rec); }
@@ -247,7 +276,7 @@
     for (const el of list) {
       if (skipElement(el)) continue;
       for (const a of ATTRS) if (el.hasAttribute(a) && meaningful(el.getAttribute(a))) schedule({ kind: 'attr', el, name: a }, el);
-      if (el.tagName === 'INPUT' && /^(button|submit|reset)$/i.test(el.type) && meaningful(el.value)) schedule({ kind: 'attr', el, name: 'value' }, el);
+      if (isButtonInput(el) && meaningful(el.value)) schedule({ kind: 'attr', el, name: 'value' }, el);
     }
   }
 
@@ -360,6 +389,7 @@
           continue;
         }
         if (!state.settings.translateAttributes) continue;
+        if (m.attributeName === 'value' && !isButtonInput(el)) continue; // typing in a field (React etc. mirror it here)
         const rec = attrInfo.get(el)?.[m.attributeName];
         const cur = el.getAttribute(m.attributeName);
         if (rec && cur === rec.shown) continue;
