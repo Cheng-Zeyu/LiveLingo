@@ -12,6 +12,10 @@ Free and open source under the [MIT license](LICENSE).
 
 ## Install
 
+**iPhone / iPad (Safari):** see [ios/README.md](ios/README.md). You build it with Xcode on a Mac; text in pictures is read on the device with Apple's Vision framework.
+
+**Chrome:**
+
 **From source (developer mode)**
 1. Download this repo (green **Code** button → *Download ZIP*) and unzip it, or `git clone` it.
 2. Open `chrome://extensions` and switch on **Developer mode**.
@@ -54,6 +58,8 @@ extension/        the extension itself (load this folder in Chrome)
   popup.*         toolbar popup
 scripts/package.sh  builds dist/livelingo-<version>.zip for the Chrome Web Store
 store/             promo tiles and screenshots for the Chrome Web Store listing
+ios/               iPhone/iPad Safari extension: native Swift code, app screen, build script
+  imaging.js      (in extension/) image layout + repainting, shared by Chrome and Safari
 ```
 Release: bump `version` in `extension/manifest.json`, then `git tag v1.0.1 && git push --tags`. The GitHub Action builds the zip and attaches it to a release.
 

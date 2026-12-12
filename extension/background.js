@@ -1,9 +1,33 @@
 /* LiveLingo – background service worker
  * - Holds settings
  * - Translates text (Google web endpoint, batched + cached)
- * - Runs the image pipeline: fetch image -> OCR (offscreen doc) -> render translated image
+ * - Runs the image pipeline: fetch image -> OCR -> render translated image
+ *     Chrome: OCR with Tesseract in an offscreen document.
+ *     Safari (iPhone/iPad/Mac): OCR with Apple's Vision framework in the native app extension;
+ *     this file then runs as a background *page*, so imaging.js can draw on a canvas right here.
  */
-importScripts('languages.js');
+if (typeof importScripts === 'function') importScripts('languages.js');   // Chrome service worker
+
+const IS_SAFARI = !chrome.offscreen;            // Safari has no offscreen API (and no service worker here)
+const STORE = chrome.storage.sync || chrome.storage.local;
+const NATIVE_APP_ID = 'application.id';         // Safari ignores the id and routes to our own extension handler
+
+function sendNative(message) {
+  const api = (typeof browser !== 'undefined' && browser.runtime && browser.runtime.sendNativeMessage) ? browser : chrome;
+  return new Promise((resolve, reject) => {
+    try {
+      const r = api.runtime.sendNativeMessage(NATIVE_APP_ID, message, res => {
+        const err = chrome.runtime.lastError;
+        if (err) reject(new Error(err.message)); else resolve(res);
+      });
+      if (r && typeof r.then === 'function') r.then(resolve, reject);   // promise-style browsers
+    } catch (e) { reject(e); }
+  }).then(res => {
+    if (!res) throw new Error('No reply from the LiveLingo app');
+    if (res.error) throw new Error(res.error);
+    return res;
+  });
+}
 
 const DEFAULTS = {
   sourceLang: 'auto',
@@ -18,7 +42,7 @@ const DEFAULTS = {
 };
 
 async function getSettings() {
-  const s = await chrome.storage.sync.get(DEFAULTS);
+  const s = await STORE.get(DEFAULTS);
   return { ...DEFAULTS, ...s };
 }
 
@@ -42,14 +66,23 @@ async function postForm(url, params, tries = 3) {
   let lastErr;
   for (let i = 0; i < tries; i++) {
     try {
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
-        body
-      });
-      if (res.status === 429 || res.status >= 500) throw new Error('HTTP ' + res.status);
-      if (!res.ok) throw Object.assign(new Error('HTTP ' + res.status), { fatal: true });
-      return await res.json();
+      let status, text;
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+          body
+        });
+        status = res.status; text = await res.text();
+      } catch (netErr) {
+        // Safari can refuse cross-origin requests from an extension page: let the native app make it.
+        if (!IS_SAFARI) throw netErr;
+        const r = await sendNative({ type: 'fetch', url, body: body.toString() });
+        status = r.status; text = r.text;
+      }
+      if (status === 429 || status >= 500) throw new Error('HTTP ' + status);
+      if (status < 200 || status >= 300) throw Object.assign(new Error('HTTP ' + status), { fatal: true });
+      return JSON.parse(text);
     } catch (e) {
       lastErr = e;
       if (e.fatal) break;
@@ -188,6 +221,21 @@ function ocrLangFor(sl, pageLang) {
   return code === 'eng' ? 'eng' : code + '+eng';
 }
 
+// Safari: the native extension downloads the image (no CORS limits), shrinks it, and reads the
+// text with Apple Vision. It returns the image it used plus the text lines in that image's pixels.
+let safariQueue = Promise.resolve();
+function safariOcr(msg) {
+  const run = async () => {
+    const lang = TL_findLang(msg.sl !== 'auto' ? msg.sl : msg.pageLang);
+    const res = await sendNative({ type: 'ocr', url: msg.src, lang: lang ? lang.builtin : '' });
+    if (!res.lines || !res.lines.length) return { jobId: null, paragraphs: [] };
+    return LLImaging.jobFromLines(res.image, res.lines, { minConfidence: 40 });
+  };
+  const p = safariQueue.then(run);           // one image at a time keeps the extension's memory low
+  safariQueue = p.catch(() => {});
+  return p;
+}
+
 /* ------------------------------------------------------------------ */
 /* Messaging                                                           */
 /* ------------------------------------------------------------------ */
@@ -212,6 +260,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
       // Step 1 of the image pipeline: OCR. Returns paragraphs with text + boxes.
       case 'ocrImage': {
+        if (IS_SAFARI) return safariOcr(msg);
         const dataUrl = await fetchImageAsDataUrl(msg.src);
         const lang = ocrLangFor(msg.sl, msg.pageLang);
         return toOffscreen({ type: 'ocr', dataUrl, lang });
@@ -219,9 +268,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
       // Step 2: paint translations over the image. Returns a new data URL.
       case 'renderImage':
+        if (IS_SAFARI) return LLImaging.render(msg.jobId, msg.translations);
         return toOffscreen({ type: 'render', jobId: msg.jobId, translations: msg.translations });
 
       case 'releaseImage':
+        if (IS_SAFARI) return { ok: LLImaging.release(msg.jobId) };
         return toOffscreen({ type: 'release', jobId: msg.jobId });
 
       default:
@@ -238,12 +289,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 chrome.runtime.onInstalled.addListener(async details => {
   if (details.reason === 'install') chrome.tabs.create({ url: 'welcome.html' });
   // Default target = browser UI language
-  const stored = await chrome.storage.sync.get('targetLang');
+  const stored = await STORE.get('targetLang');
   if (!stored.targetLang) {
     const ui = TL_findLang(chrome.i18n.getUILanguage());
-    await chrome.storage.sync.set({ targetLang: ui ? ui.code : 'en' });
+    await STORE.set({ targetLang: ui ? ui.code : 'en' });
   }
-  chrome.contextMenus.removeAll(() => {
+  if (chrome.contextMenus) chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({ id: 'tl-page', title: 'Translate this page', contexts: ['page', 'selection', 'link'] });
     chrome.contextMenus.create({ id: 'tl-image', title: 'Translate text in this image', contexts: ['image'] });
     chrome.contextMenus.create({ id: 'tl-restore', title: 'Show original', contexts: ['page', 'selection', 'link', 'image'] });
@@ -261,7 +312,7 @@ async function sendToTab(tabId, msg, frameId) {
   }
 }
 
-chrome.contextMenus.onClicked.addListener(async (info, tab) => {
+if (chrome.contextMenus) chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (!tab || tab.id == null) return;
   const settings = await getSettings();
   if (info.menuItemId === 'tl-page') sendToTab(tab.id, { type: 'start', settings });
@@ -269,7 +320,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (info.menuItemId === 'tl-image') sendToTab(tab.id, { type: 'translateImageBySrc', src: info.srcUrl, settings }, info.frameId);
 });
 
-chrome.commands.onCommand.addListener(async cmd => {
+if (chrome.commands) chrome.commands.onCommand.addListener(async cmd => {
   if (cmd !== 'toggle-translation') return;
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!tab) return;
@@ -279,7 +330,7 @@ chrome.commands.onCommand.addListener(async cmd => {
 
 // Push setting changes to all tabs so active translations update live (e.g. new target language).
 chrome.storage.onChanged.addListener(async (changes, area) => {
-  if (area !== 'sync') return;
+  if (area !== 'sync' && area !== 'local') return;
   const settings = await getSettings();
   const tabs = await chrome.tabs.query({});
   for (const t of tabs) chrome.tabs.sendMessage(t.id, { type: 'settingsChanged', settings }).catch(() => {});

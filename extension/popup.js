@@ -18,7 +18,7 @@ function msg(text, err = false) { $('msg').textContent = text || ''; $('msg').cl
 function render(status) {
   active = !!(status && status.active);
   const busy = status && status.pending > 0;
-  $('state').textContent = active ? (busy ? 'Translating…' : 'On') : 'Off';
+  $('state').textContent = active ? (busy ? 'Translating\u2026' : 'On') : 'Off';
   $('state').className = 'badge' + (active ? (busy ? ' busy' : ' on') : '');
   $('go').textContent = active ? 'Show original' : 'Translate page';
   $('go').classList.toggle('restore', active);
@@ -42,12 +42,17 @@ async function sendTab(message, topOnly = false) {
 
 async function save(patch) {
   Object.assign(settings, patch);
-  await chrome.storage.sync.set(patch); // background pushes the change to the page -> live re-translate
+  await (chrome.storage.sync || chrome.storage.local).set(patch); // background pushes the change to the page -> live re-translate
 }
 
 async function init() {
   fillLangs();
-  settings = { ...DEFAULTS, ...(await chrome.storage.sync.get(DEFAULTS)) };
+  if (!chrome.offscreen) {                       // Safari: no Chrome built-in translator, no keyboard shortcut
+    const opt = document.querySelector('#engine option[value="builtin"]');
+    if (opt) opt.remove();
+    document.querySelector('.kbd').style.display = 'none';
+  }
+  settings = { ...DEFAULTS, ...(await (chrome.storage.sync || chrome.storage.local).get(DEFAULTS)) };
   [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   try { host = new URL(tab.url).hostname; } catch (e) { host = ''; }
   $('host').textContent = host || 'this site';

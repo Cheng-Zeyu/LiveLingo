@@ -106,8 +106,13 @@
 
   async function translateTexts(texts) {
     if (state.settings && state.settings.engine === 'builtin') {
+      // The user chose on-device only: never fall back to an online service.
       try { return await builtinTranslate(texts); }
-      catch (e) { console.warn('[LiveLingo] built-in translator failed, using Google:', e.message); }
+      catch (e) {
+        console.warn('[LiveLingo] on-device translation unavailable:', e.message);
+        showNotice('On-device translation isn\u2019t available here. Choose Google Translate in the LiveLingo menu to translate this page.');
+        return texts.map(() => null);
+      }
     }
     const res = await send({ type: 'translate', texts, sl: state.sl, tl: state.tl });
     if (res.error) { console.warn('[LiveLingo]', res.error); return texts.map(() => null); }
@@ -466,7 +471,7 @@
     if (ui && ui.host.isConnected) { updateUI(); return; }
     const host = document.createElement('div');
     host.id = UI_ID;
-    host.style.cssText = 'all:initial;position:fixed;z-index:2147483647;bottom:16px;right:16px;';
+    host.style.cssText = 'all:initial;position:fixed;z-index:2147483647;bottom:calc(16px + env(safe-area-inset-bottom, 0px));right:16px;';
     const root = host.attachShadow({ mode: 'open' });
     root.innerHTML = `
       <style>
@@ -479,15 +484,22 @@
         button{font:inherit;background:#3a4254;color:#fff;border:0;border-radius:999px;padding:4px 10px;cursor:pointer}
         button:hover{background:#4a5468}
         .x{padding:4px 8px}
+        @media (max-width: 520px), (hover: none) and (pointer: coarse) {
+          .pill{font-size:15px;padding:6px;gap:6px}
+          .lbl{display:none}
+          select{font-size:16px;max-width:120px;padding:6px}
+          button{padding:8px 12px}
+          .x{padding:8px 10px}
+        }
       </style>
       <div class="pill"><span class="dot"></span><span class="lbl">Translated to</span>
         <select class="to"></select>
         <button class="orig" title="Show original (Alt+T)">Original</button>
-        <button class="x" title="Hide">✕</button></div>`;
+        <button class="x" title="Hide">\u2715</button></div>`;
     const sel = root.querySelector('.to');
     for (const l of TL_LANGS) sel.add(new Option(l.name, l.code));
     sel.value = state.tl;
-    sel.addEventListener('change', () => chrome.storage.sync.set({ targetLang: sel.value }));
+    sel.addEventListener('change', () => (chrome.storage.sync || chrome.storage.local).set({ targetLang: sel.value }));
     root.querySelector('.orig').addEventListener('click', () => {
       if (state.active) stop(false); else start(state.settings);
     });
@@ -495,6 +507,16 @@
     document.documentElement.appendChild(host);
     ui = { host, root };
     updateUI();
+  }
+
+  let noticeShown = false;
+  function showNotice(text) {
+    if (noticeShown || !ui) return;
+    noticeShown = true;
+    const n = document.createElement('div');
+    n.textContent = text;
+    n.style.cssText = 'margin-bottom:8px;max-width:320px;background:#1f2430;color:#fff;font:13px/1.4 system-ui,sans-serif;padding:10px 12px;border-radius:12px;box-shadow:0 4px 18px rgba(0,0,0,.25)';
+    ui.root.prepend(n);
   }
 
   function hideUI() { if (ui) { ui.host.remove(); ui = null; } }

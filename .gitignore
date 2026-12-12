@@ -4,3 +4,4 @@ dist/
 *.pem
 node_modules/
 .DS_Store
+ios/build/

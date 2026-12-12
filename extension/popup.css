@@ -36,3 +36,13 @@ button.primary.restore:hover { background: #e0e4ec; }
 footer { display: flex; justify-content: space-between; margin-top: 12px; font-size: 11px; color: #7a8396; }
 #msg.err { color: #c62828; }
 .kbd { white-space: nowrap; }
+
+/* Safari on iPhone/iPad shows the popup as a sheet: use the full width and touch-sized controls */
+@media (hover: none) and (pointer: coarse) {
+  body { width: auto; min-width: 300px; max-width: 480px; margin: 0 auto; font-size: 15px; }
+  select { font-size: 16px; padding: 9px 8px; }          /* 16px stops iOS from zooming in */
+  #swap { height: 40px; width: 40px; }
+  button.primary { padding: 14px; font-size: 16px; }
+  .row input { transform: scale(1.25); margin: 3px 4px 0 2px; }
+  .kbd { display: none; }
+}
